@@ -523,13 +523,13 @@ async function editTrack(id: string, d: Row): Promise<void> {
   const t = await api<Row>(`/api/admin/tracks/${id}`).catch((e: Error) => { toast(e.message); return null; });
   if (!t) return;
   sheet(close => {
-    const title = h('input', { value: t.title }), artist = h('input', { value: t.artist, list: 'edit-artists' }), album = h('input', { value: t.album || '' }), genre = h('input', { value: t.genre }), lyrics = h('textarea', null), cov = h('input', { type: 'file', accept: 'image/jpeg,image/png,image/webp' }), promo = h('input', { value: t.promoText });
+    const title = h('input', { value: t.title }), artist = h('input', { value: t.artist, list: 'edit-artists' }), album = h('input', { value: t.album || '' }), year = h('input', { type: 'number', min: 1900, max: 2100, placeholder: String(new Date().getFullYear()), value: t.year ? String(t.year) : '', inputmode: 'numeric' }), genre = h('input', { value: t.genre }), lyrics = h('textarea', null), cov = h('input', { type: 'file', accept: 'image/jpeg,image/png,image/webp' }), dropCover = h('input', { type: 'checkbox' }), promo = h('input', { value: t.promoText });
     lyrics.value = t.lyrics;
     const nameHints = chips(title, () => [], text => matchNames(text, null, [])), genreHints = chips(genre, () => [], genreTyping);
-    return [h('h2', null, 'Tahrirlash'), field('Nomi', title), nameHints.row, field('Ijrochi', artist), h('datalist', { id: 'edit-artists' }, d.artists.map((a: Row) => h('option', { value: a.name }))), field('Albom', album), field('Janr', genre), genreHints.row, field('Muqova', cov), field('Reklama matni', promo), field('Matn', lyrics),
+    return [h('h2', null, 'Tahrirlash'), field('Nomi', title), nameHints.row, field('Ijrochi', artist), h('datalist', { id: 'edit-artists' }, d.artists.map((a: Row) => h('option', { value: a.name }))), field('Albom', album), field('Yil', year), field('Janr', genre), genreHints.row, field('Muqova', cov), t.coverKey ? h('label', { class: 'row' }, dropCover, 'Muqovani o\'chirish') : null, field('Reklama matni', promo), field('Matn', lyrics),
       h('button', { class: 'btn pri', onclick: guard(async () => {
-        const coverKey = cov.files?.[0] ? await uploadImage(cov.files[0]) : undefined;
-        await api(`/api/admin/tracks/${id}`, { method: 'PATCH', body: { title: title.value, artist: artist.value, album: album.value, genre: genre.value, lyrics: lyrics.value, promoText: promo.value, coverKey } });
+        const coverKey = cov.files?.[0] ? await uploadImage(cov.files[0]) : (t.coverKey && dropCover.checked ? null : undefined);
+        await api(`/api/admin/tracks/${id}`, { method: 'PATCH', body: { title: title.value, artist: artist.value, album: album.value, year: year.value ? Number(year.value) : null, genre: genre.value, lyrics: lyrics.value, promoText: promo.value, coverKey } });
         close(); toast('Saqlandi'); refresh();
       }) }, 'Saqlash'), h('button', { class: 'btn', onclick: close }, 'Bekor qilish')];
   });

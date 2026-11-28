@@ -20,7 +20,7 @@ fails=0
 for r in $(seq 1 $rounds); do
   echo "round $r/$rounds"
   step unit npm test || fails=$((fails + 1))
-  for t in userapi e2e ui ios tide cutoff switching; do
+  for t in userapi e2e ui ios tide cutoff switching edit lockscreen; do
     npx wrangler d1 execute rythm --local --command "DELETE FROM attempts" > /dev/null 2>&1
     if [[ $t = ui || $t = tide ]]; then step $t node test/$t.ts "$log"; else step $t node test/$t.ts; fi || fails=$((fails + 1))
   done

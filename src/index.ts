@@ -322,9 +322,9 @@ route('POST', '/api/oauth/token', async (req, env) => {
   return json({ access_token: await issueToken(env, c.user_id, c.client, 'app', c.scope), token_type: 'Bearer', scope: c.scope }, 200, { 'cache-control': 'no-store' });
 }, null);
 
-const TRACK_SQL = `SELECT t.id,t.title,t.artist_id,a.name artist,t.album_id,al.title album,t.genre,t.duration,t.sample_rate,t.bit_depth,t.channels,t.play_count,t.promoted,t.promo_text,t.published,t.created_at,t.rhythm_key,COALESCE(t.cover_key,al.cover_key,a.image_key) cover_key
+const TRACK_SQL = `SELECT t.id,t.title,t.artist_id,a.name artist,t.album_id,al.title album,al.year,t.genre,t.duration,t.sample_rate,t.bit_depth,t.channels,t.play_count,t.promoted,t.promo_text,t.published,t.created_at,t.rhythm_key,COALESCE(t.cover_key,al.cover_key,a.image_key) cover_key
   FROM tracks t JOIN artists a ON a.id=t.artist_id LEFT JOIN albums al ON al.id=t.album_id`;
-const mapTrack = (t: Row) => ({ id: t.id, title: t.title, artistId: t.artist_id, artist: t.artist, albumId: t.album_id, album: t.album, genre: t.genre, duration: t.duration, sampleRate: t.sample_rate, bitDepth: t.bit_depth, channels: t.channels, plays: t.play_count, promoted: !!t.promoted, promoText: t.promo_text, published: !!t.published, cover: media(t.cover_key), createdAt: t.created_at, rhythm: media(t.rhythm_key) });
+const mapTrack = (t: Row) => ({ id: t.id, title: t.title, artistId: t.artist_id, artist: t.artist, albumId: t.album_id, album: t.album, year: t.year, genre: t.genre, duration: t.duration, sampleRate: t.sample_rate, bitDepth: t.bit_depth, channels: t.channels, plays: t.play_count, promoted: !!t.promoted, promoText: t.promo_text, published: !!t.published, cover: media(t.cover_key), createdAt: t.created_at, rhythm: media(t.rhythm_key) });
 const tracks = async (env: Env, where: string, ...a: unknown[]) => (await all(env, `${TRACK_SQL} ${where}`, ...a)).map(mapTrack);
 const mapAlbum = (a: Row) => ({ id: a.id, title: a.title, artistId: a.artist_id, artist: a.artist, year: a.year, cover: media(a.cover_key) });
 const mapArtist = (a: Row) => ({ id: a.id, name: a.name, bio: a.bio, image: media(a.image_key) });
@@ -933,7 +933,9 @@ route('PATCH', '/api/admin/tracks/:id', async (req, env, { params }) => {
   const b = await body(req);
   const cover = b.coverKey === undefined ? t.cover_key : coverKey(b.coverKey);
   const artist = b.artist === undefined ? t.artist_id : await artistId(env, b.artist);
-  const album = b.album === undefined ? t.album_id : await albumId(env, b.album, artist, cover, null);
+  const year = b.year === undefined || b.year === null || b.year === '' ? null : int(b.year, 1900, 2100, 'Yil');
+  const album = b.album === undefined ? t.album_id : await albumId(env, b.album, artist, cover, year);
+  if (album && year !== null) await run(env, 'UPDATE albums SET year=? WHERE id=?', year, album);
   const title = b.title === undefined ? t.title : str(b.title, 160);
   if (!title) return fail(400, 'Qo\'shiq nomini kiriting');
   await run(env, 'UPDATE tracks SET title=?,artist_id=?,album_id=?,genre=?,cover_key=?,lyrics=?,published=?,promoted=?,promo_text=? WHERE id=?',

@@ -33,39 +33,15 @@ try {
   await p.goto('http://127.0.0.1:8787'); await p.waitForSelector('.card');
   await p.locator('.card', { hasText: 'QulfSinov' }).first().click(); await p.waitForSelector('.player.show'); await p.waitForTimeout(2500);
   const art = () => p.evaluate(() => navigator.mediaSession.metadata?.artwork[0]?.src || '');
-  assert.ok(!(await art()).startsWith('data:'), 'visible page keeps the plain icon');
+  const shown = await art();
+  assert.ok(shown.endsWith('/icon-512.png'), `visible page keeps the plain icon, got ${shown}`);
   await p.evaluate(() => (window as any).__hide(true));
   const seen = new Set<string>();
   for (let i = 0; i < 16; i++) { await p.waitForTimeout(500); seen.add(await art()); }
-  assert.ok([...seen].every(s => s.startsWith('data:image/png') || !s.startsWith('data:')), 'frames are images');
-  assert.ok(seen.size >= 2, `only ${seen.size} different frames`);
+  assert.deepEqual([...seen], [shown], `lock screen must hold one still image, got ${seen.size}: ${[...seen].join(', ')}`);
   const meta = await p.evaluate(() => ({ t: navigator.mediaSession.metadata?.title, a: navigator.mediaSession.metadata?.artist }));
   assert.deepEqual(meta, { t: 'QulfSinov', a: 'LS' });
-
-  const sample = () => p.evaluate(async () => {
-    const pos = (window as any).__a?.currentTime ?? 0, src = navigator.mediaSession.metadata?.artwork[0]?.src || '';
-    const img = new Image(); img.src = src; await img.decode();
-    const c = document.createElement('canvas'); c.width = c.height = 256;
-    const g = c.getContext('2d'); g.drawImage(img, 0, 0);
-    const col = g.getImageData(129, 0, 1, 256).data; let h = 0;
-    for (let y = 0; y < 256; y++) if (col[y * 4] > 120) h++;
-    return { pos, h };
-  });
-  const loud: number[] = [], quiet: number[] = [];
-  for (let i = 0; i < 28; i++) {
-    await p.waitForTimeout(300);
-    const s = await sample(), frac = s.pos % 2;
-    if (frac > 0.5 && frac < 1) loud.push(s.h);
-    if (frac > 1.6) quiet.push(s.h);
-  }
-  const avg = (l: number[]) => l.reduce((x, y) => x + y, 0) / l.length;
-  assert.ok(loud.length && quiet.length, 'not enough samples');
-  assert.ok(avg(loud) > avg(quiet) + 60, `picture does not follow the beat map: loud ${avg(loud).toFixed(0)} vs quiet ${avg(quiet).toFixed(0)}`);
-  console.log(`ok bar follows the song: ${avg(loud).toFixed(0)} px on loud, ${avg(quiet).toFixed(0)} px on quiet`);
-
-  const rate = await p.evaluate(() => new Promise<number>(res => { let n = 0, last = navigator.mediaSession.metadata?.artwork[0]?.src; const t0 = performance.now(); const id = setInterval(() => { const s = navigator.mediaSession.metadata?.artwork[0]?.src; if (s !== last) { n++; last = s; } if (performance.now() - t0 > 6000) { clearInterval(id); res(n / 6); } }, 20); }));
-  assert.ok(rate > 0.5 && rate <= 3.3, `picture rate ${rate.toFixed(1)}/s`);
-  console.log(`ok picture changes ${rate.toFixed(1)} times a second`);
+  console.log('ok lock screen keeps one plain image through the whole beat map');
 
   const isPaused = () => p.evaluate(() => (window as any).__a.paused);
   const cmd = (n: string) => p.evaluate(c => (window as any).__ms[c](), n);
@@ -76,9 +52,10 @@ try {
   await cmd('play'); await p.waitForTimeout(300); assert.equal(await isPaused(), false, 'a repeated play must keep playing');
   assert.ok(await p.evaluate(() => (window as any).__a.currentTime) >= stoppedAt, 'must continue, not restart');
   assert.equal(await p.evaluate(() => navigator.mediaSession.playbackState), 'playing');
+  assert.equal(await art(), shown, 'controls do not restart the artwork');
   console.log('ok lock screen pause and play are exact, repeats are harmless');
   assert.deepEqual(errs, []);
-  console.log(`ok hidden playback swapped ${seen.size} logo frames, title kept`);
+  console.log('ok hidden playback keeps the title and the still image');
 } finally {
   await p.evaluate(i => fetch(`/api/admin/tracks/${i}`, { method: 'DELETE' }), id);
   await b.close();

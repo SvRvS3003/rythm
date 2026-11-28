@@ -443,7 +443,6 @@ function holdSession(): void {
   audio.play().catch(() => { audio.loop = false; });
   syncPosition();
   syncPlayer();
-  lockFrame(true);
 }
 function endHold(): void {
   if (!audio.loop || audio.src !== SILENT) return;
@@ -483,11 +482,10 @@ audio.addEventListener('timeupdate', () => {
   prepareNext();
   paintTime();
   paintLoop();
-  lockFrame();
   if (performance.now() - savedAt > 5000) saveListening();
 });
 audio.addEventListener('play', () => { if (audio.src !== SILENT) syncPlayer(); wakeLogo(); });
-audio.addEventListener('pause', () => { pausedAt = performance.now(); if (!P.switching) saveListening(); syncPlayer(); wakeLogo(); lockFrame(true); });
+audio.addEventListener('pause', () => { pausedAt = performance.now(); if (!P.switching) saveListening(); syncPlayer(); wakeLogo(); });
 audio.addEventListener('error', () => {
   if (P.ad || !P.track || audio.src === SILENT || P.switching) return;
 
@@ -757,7 +755,7 @@ function fetchBeat(t: Track): Promise<Uint8Array | null> {
 function loadRhythm(): void {
   const t = P.track;
   if (!t || beat.id === t.id) return;
-  beat.id = t.id; beat.data = null; lockFrameNo = -1;
+  beat.id = t.id; beat.data = null;
   fetchBeat(t).then(d => { if (beat.id === t.id) beat.data = d; });
 }
 
@@ -824,44 +822,6 @@ function logoFrame(now: number): void {
   logoRaf = moving ? requestAnimationFrame(logoFrame) : 0;
 }
 
-const LOCK_MS = 333;
-const lockCanvas = document.createElement('canvas');
-lockCanvas.width = lockCanvas.height = 192;
-const lockH = LOGO_REST.slice();
-let lockLast = 0, lockFrameNo = -1;
-function lockFrame(force = false): void {
-  const t = P.track, now = performance.now();
-  if (!t || t.cover || P.ad || !document.hidden || !('mediaSession' in navigator) || (!force && now - lockLast < LOCK_MS) || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-  const dt = Math.min(500, now - lockLast);
-  lockLast = now;
-  const c = lockCanvas.getContext('2d');
-  if (!c) return;
-  c.setTransform(0.75, 0, 0, 0.75, 0, 0);
-
-  const d = sounding() ? beat.data : null, end = Math.floor(audio.currentTime * FPS);
-  const goal = d ? LOGO_REST.map((_, i) => {
-    let peak = 0;
-    for (let f = Math.max(lockFrameNo + 1, end - 8); f <= end; f++) { const at = f * BANDS + LOGO_BANDS[i]; if (at < d.length) peak = Math.max(peak, d[at]); }
-    return 56 + 380 * (peak / 255);
-  }) : logoTargets();
-  lockFrameNo = end;
-  c.fillStyle = '#0b0a0d';
-  c.fillRect(0, 0, 256, 256);
-  const g = c.createLinearGradient(0, 0, 256, 256);
-  g.addColorStop(0, '#ff4d2e'); g.addColorStop(1, '#ffb02e');
-  c.fillStyle = g;
-  goal.forEach((v, i) => {
-    lockH[i] += (v - lockH[i]) * (1 - Math.exp(-dt / (v > lockH[i] ? 45 : 170)));
-    const h = lockH[i] / 2;
-    c.beginPath();
-    c.roundRect((96 + i * 74) / 2, 128 - h / 2, 22, h, 11);
-    c.fill();
-  });
-  const artwork = [{ src: lockCanvas.toDataURL('image/png'), sizes: '192x192', type: 'image/png' }];
-
-  const m = navigator.mediaSession.metadata;
-  if (m) m.artwork = artwork; else navigator.mediaSession.metadata = new MediaMetadata({ title: t.title, artist: t.artist, album: t.album || '', artwork });
-}
 function wakeLogo(): void {
   if (logoRaf || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   logoLast = performance.now();
